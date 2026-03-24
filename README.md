@@ -22,10 +22,8 @@ This pattern mirrors the approval workflows used in enterprise tools like Snowfl
 
 ## Screenshots
 
-```markdown
 ![Natural Language Query](assets/ss1.JPG)
 ![HITL Approval Gate](assets/ss2.JPG)
-```
 
 ---
 
