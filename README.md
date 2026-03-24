@@ -26,7 +26,8 @@ No destructive query ever runs without you explicitly clicking **Approve**.
 
 ## Demo
 
-![QueryMind Demo](queryMind.mp4)
+![QueryMind Demo](assets/ss1.JPG)
+![Delete and Update Query](assets/ss2.JPG)
 
 ## Features
 
