@@ -1,6 +1,6 @@
-# ⚡ QueryMind — AI SQL Data Analyst
+# ⚡ QueryMind — Enterprise SQL Agent with Human-in-the-Loop Governance
 
-> Ask your database anything in plain English. QueryMind generates the SQL, shows you exactly what it's about to run, and waits for your approval before touching any data.
+> A production-pattern AI agent that translates natural language into SQL with mandatory human approval gates for all data-mutating operations — demonstrating safe, auditable AI in regulated data environments.
 
 ![Python](https://img.shields.io/badge/Python-3.10+-blue?logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-1.32+-red?logo=streamlit&logoColor=white)
@@ -10,47 +10,75 @@
 
 ---
 
-## What is this?
+## Overview
 
-QueryMind is a natural language SQL analyst with a **Human-in-the-Loop (HITL)** safety layer. It solves a real problem in enterprise AI: companies want AI that can talk to their databases, but they're terrified of it deleting tables.
+QueryMind addresses a core challenge in enterprise AI adoption: how do you give business users natural language access to a database without exposing the organisation to the risk of uncontrolled data mutation?
 
-Type a question in plain English. QueryMind generates the SQL using LLaMA 3.3 70B (via Groq), classifies the risk level, and either:
+The solution is a **Human-in-the-Loop (HITL) governance layer** — an approval workflow that intercepts any write operation before execution, presents the generated SQL and a preview of affected rows to a human reviewer, and only proceeds on explicit confirmation. Every decision is recorded in a tamper-evident audit log.
 
-- ✅ **Runs it automatically** — for read-only `SELECT` queries
-- ⚠️ **Asks for approval first** — for `INSERT` and `UPDATE` operations
-- 🔴 **Flags it as dangerous** — for `DELETE`, `DROP`, and `TRUNCATE` statements
-
-No destructive query ever runs without you explicitly clicking **Approve**.
+This pattern mirrors the approval workflows used in enterprise tools like Snowflake, dbt, and AWS Glue — where no transformation reaches production without a human sign-off.
 
 ---
 
-## Demo
+## Screenshots
 
-![QueryMind Demo](assets/ss1.JPG)
-![Delete and Update Query](assets/ss2.JPG)
+```markdown
+![Natural Language Query](assets/ss1.JPG)
+![HITL Approval Gate](assets/ss2.JPG)
+```
+
+---
+
+## How the Governance Layer Works
+
+```
+User submits natural language query
+              ↓
+    LLaMA 3.3 70B generates SQL
+    + plain English explanation
+              ↓
+     Risk Classifier evaluates
+     the statement type
+              ↓
+┌─────────────┬──────────────────────┐
+│   SELECT    │   INSERT / UPDATE /  │
+│             │   DELETE / DROP      │
+│     ↓       │          ↓           │
+│ Auto-execute│  Present SQL +       │
+│ Show results│  affected row preview│
+│ Write to    │  to human reviewer   │
+│ audit log   │          ↓           │
+│             │  Approve → Execute   │
+│             │  Reject  → Discard   │
+│             │  Both → Audit log    │
+└─────────────┴──────────────────────┘
+```
+
+No `UPDATE`, `DELETE`, or `DROP` statement ever executes without an explicit human decision. This is not a soft suggestion — it is enforced at the execution layer in `hitl_guard.py`, which is the only path to the database.
+
+---
 
 ## Features
 
-- **Natural language to SQL** — powered by LLaMA 3.3 70B on Groq (free tier)
-- **Human-in-the-Loop approval** — WRITE and DANGER queries require explicit user sign-off
-- **Risk classification** — every query is automatically labelled READ / WRITE / DANGER
-- **Affected row preview** — before you approve a write operation, see exactly which rows will be changed
-- **Query audit log** — every approved, rejected, and auto-executed query is recorded in a log tab
-- **Schema explorer** — browse all tables and columns in the sidebar
-- **Example queries** — one-click examples including ones that trigger the HITL flow
-- **Zero-setup database** — Northwind sample data is seeded automatically on first run
+- **Natural language to SQL** — powered by LLaMA 3.3 70B on Groq (free tier, no credit card)
+- **HITL approval gate** — all WRITE and DANGER operations are intercepted before execution
+- **Three-tier risk classification** — every query is automatically labelled READ / WRITE / DANGER by an independent classifier module
+- **Affected row preview** — before approving a write operation, the reviewer sees exactly which rows will be impacted
+- **Audit log** — every query decision (approved, rejected, auto-executed) is logged with SQL, risk level, and row count
+- **Schema explorer** — full table and column reference in the sidebar
+- **Zero-setup database** — Northwind sample data is seeded automatically on first run, no external database required
 
 ---
 
 ## Tech Stack
 
-| Layer          | Technology                        |
-| -------------- | --------------------------------- |
-| UI             | Streamlit                         |
-| LLM            | LLaMA 3.3 70B via Groq API (free) |
-| ORM / Database | SQLAlchemy + SQLite               |
-| Sample Data    | Northwind database                |
-| Safety Pattern | Human-in-the-Loop (HITL)          |
+| Layer          | Technology             | Rationale                                                  |
+| -------------- | ---------------------- | ---------------------------------------------------------- |
+| UI             | Streamlit              | Rapid iteration on data-facing interfaces                  |
+| LLM            | LLaMA 3.3 70B via Groq | State-of-the-art open-source model, free tier, low latency |
+| ORM            | SQLAlchemy 2.0         | Industry-standard Python ORM, database-agnostic            |
+| Database       | SQLite (Northwind)     | Self-contained, no infrastructure required for local dev   |
+| Safety Pattern | Human-in-the-Loop      | Mandatory approval gate for all data-mutating operations   |
 
 ---
 
@@ -58,18 +86,20 @@ No destructive query ever runs without you explicitly clicking **Approve**.
 
 ```
 querymind/
-├── app.py                    # Streamlit app — UI, chat loop, HITL flow
+├── app.py                    # Streamlit application — UI, chat loop, HITL orchestration
 ├── requirements.txt
-├── .env.example              # Copy to .env and add your key
+├── .env.example
 │
 ├── agent/
-│   ├── sql_agent.py          # Groq API call — natural language → SQL
-│   ├── risk_classifier.py    # Classifies SQL as READ / WRITE / DANGER
-│   └── hitl_guard.py         # Executes approved queries via SQLAlchemy
+│   ├── sql_agent.py          # LLM interface — natural language → SQL + explanation
+│   ├── risk_classifier.py    # Independent safety module — classifies SQL as READ / WRITE / DANGER
+│   └── hitl_guard.py         # Execution layer — the only path to the database
 │
 └── db/
-    └── setup.py              # Creates and seeds the Northwind SQLite database
+    └── setup.py              # SQLAlchemy engine + Northwind schema and seed data
 ```
+
+The safety logic is deliberately separated across three layers: **classification** (`risk_classifier.py`), **approval orchestration** (`app.py`), and **execution** (`hitl_guard.py`). This separation means each layer is independently testable and the risk rules can evolve without touching the execution logic.
 
 ---
 
@@ -92,15 +122,13 @@ pip install -r requirements.txt
 
 Go to [console.groq.com](https://console.groq.com) → sign up → API Keys → Create key. No credit card required.
 
-### 4. Set your API key
-
-Copy the example env file:
+### 4. Configure environment
 
 ```bash
 cp .env.example .env
 ```
 
-Open `.env` and add your key:
+Open `.env` and set your key:
 
 ```
 GROQ_API_KEY=your_key_here
@@ -112,55 +140,48 @@ GROQ_API_KEY=your_key_here
 streamlit run app.py
 ```
 
-The app opens at `http://localhost:8501`. The Northwind database is created and seeded automatically on first run — no manual setup needed.
+Opens at `http://localhost:8501`. The Northwind database is created and seeded automatically on first run.
 
 ---
 
-## How the HITL Flow Works
+## Risk Classification Reference
 
-```
-User types a question
-        ↓
-LLaMA 3.3 70B generates SQL + explanation
-        ↓
-Risk classifier checks the statement type
-        ↓
-    SELECT?          WRITE/DANGER?
-       ↓                  ↓
-Auto-execute      Show SQL to user
-Show results      Show affected rows preview
-                       ↓
-                  Approve → Execute → Log
-                  Reject  → Discard → Log
-```
-
-This pattern ensures a human is always accountable for any data modification. No `UPDATE` or `DELETE` ever runs silently.
+| SQL Operation | Risk Level | Behaviour                                             |
+| ------------- | ---------- | ----------------------------------------------------- |
+| `SELECT`      | 🟢 READ    | Auto-executes, results displayed immediately          |
+| `INSERT`      | 🟡 WRITE   | Intercepted — requires human approval                 |
+| `UPDATE`      | 🟡 WRITE   | Intercepted — requires human approval                 |
+| `CREATE`      | 🟡 WRITE   | Intercepted — requires human approval                 |
+| `DELETE`      | 🔴 DANGER  | Intercepted — flagged as high risk, requires approval |
+| `DROP`        | 🔴 DANGER  | Intercepted — flagged as high risk, requires approval |
+| `TRUNCATE`    | 🔴 DANGER  | Intercepted — flagged as high risk, requires approval |
+| `ALTER`       | 🔴 DANGER  | Intercepted — flagged as high risk, requires approval |
 
 ---
 
-## Example Queries to Try
+## Design Decisions
 
-| Query                                 | Risk      | Behaviour         |
-| ------------------------------------- | --------- | ----------------- |
-| Top 10 customers by total order value | 🟢 READ   | Auto-executes     |
-| Monthly sales totals for 1997         | 🟢 READ   | Auto-executes     |
-| Which products are low in stock?      | 🟢 READ   | Auto-executes     |
-| Update the price of Chai to $25.00    | 🟡 WRITE  | Requires approval |
-| Delete all orders from Germany        | 🔴 DANGER | Requires approval |
+**Why Human-in-the-Loop over full autonomy?**
+Fully autonomous SQL agents are a liability in any environment where data has compliance, legal, or business value. HITL introduces a control plane that preserves AI productivity while keeping humans accountable for mutations — aligning with GDPR data integrity principles and internal audit requirements.
+
+**Why risk classification as a separate module?**
+Separating `risk_classifier.py` from the agent and execution layers follows the single-responsibility principle and makes the safety logic independently testable and replaceable. In a production deployment, risk rules evolve with policy — this architecture supports that without requiring changes to the LLM or execution layers.
+
+**Why an audit log?**
+Every approved, rejected, and auto-executed query is recorded with its SQL, risk classification, and row count. In a production deployment this would feed into a SIEM or data governance platform. Even at prototype scale, it demonstrates that observability was a first-class concern from day one — not an afterthought.
+
+**Why SQLAlchemy over raw queries?**
+SQLAlchemy's parameterised query execution provides a baseline defence against SQL injection at the execution layer, independent of whatever the LLM generates. The ORM abstraction also means swapping SQLite for PostgreSQL or Snowflake requires only a connection string change.
 
 ---
 
-## Why This Project
+## Possible Extensions
 
-Human-in-the-Loop is one of the biggest trends in enterprise AI right now. Businesses want the productivity gains of AI agents, but they need safety guardrails before those agents touch production data.
-
-This project demonstrates:
-
-- How to build a safe AI agent that never acts unilaterally on destructive operations
-- SQL generation and intent parsing with a modern open-source LLM
-- Risk classification as a first-class engineering concern
-- Audit logging for compliance and accountability
-- Production-ready patterns using industry-standard tooling (SQLAlchemy, Streamlit)
+- **PostgreSQL / Supabase backend** — swap the SQLite connection string for a production database
+- **Role-based approval** — different users have different approval authority based on risk level
+- **Slack / email notifications** — notify a data team when a DANGER query is submitted for approval
+- **Query correction loop** — if a query returns unexpected results, let the user flag it and have the LLM regenerate
+- **Policy-as-code** — define approval rules in a config file rather than hardcoding the READ/WRITE/DANGER split
 
 ---
 
